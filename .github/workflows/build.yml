@@ -1,4 +1,4 @@
-name: OrangeFox - Build MIUI / HyperOS
+name: OrangeFox - Build
 
 # Credits to:
 # https://github.com/TeamWin
@@ -39,6 +39,15 @@ on:
         - 'recovery'
         - 'boot'
         - 'vendorboot'
+      KERNEL_TREE:
+        description: 'Kernel tree URL (empty = use the kernel in the device tree)'
+        required: false
+      KERNEL_TREE_BRANCH:
+        description: 'Kernel tree branch (empty = default branch)'
+        required: false
+      KERNEL_PATH:
+        description: 'Kernel path, e.g. kernel/<vendor>/<platform> (required with a kernel tree)'
+        required: false
 
 jobs:
   build:
@@ -101,6 +110,21 @@ jobs:
         cd "./${{ inputs.DEVICE_PATH }}"
         echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
+    - name: Clone Kernel Tree
+      if: inputs.KERNEL_TREE != ''
+      env:
+        KERNEL_TREE: ${{ inputs.KERNEL_TREE }}
+        KERNEL_TREE_BRANCH: ${{ inputs.KERNEL_TREE_BRANCH }}
+        KERNEL_PATH: ${{ inputs.KERNEL_PATH }}
+      run: |
+        if [ -z "$KERNEL_PATH" ]; then
+          echo "::error::KERNEL_PATH is required when KERNEL_TREE is set"
+          exit 1
+        fi
+        cd "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ inputs.MANIFEST_BRANCH }}"
+        git clone --depth=1 ${KERNEL_TREE_BRANCH:+-b "$KERNEL_TREE_BRANCH"} "$KERNEL_TREE" "./$KERNEL_PATH"
+        echo "KERNEL_INFO=- **Kernel commit:** $(git -C "./$KERNEL_PATH" rev-parse HEAD)" >> $GITHUB_ENV
+
     - name: Building OrangeFox
       run: |
         cd "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ inputs.MANIFEST_BRANCH }}"
@@ -156,3 +180,4 @@ jobs:
           - **Branch:** `fox_${{ inputs.MANIFEST_BRANCH }}`
           - **Target:** `${{ inputs.BUILD_TARGET }}image`
           - **Commit:** [${{ env.COMMIT_ID }}](${{ env.DEVICE_TREE_URL }}/commit/${{ env.COMMIT_ID }})
+          ${{ env.KERNEL_INFO }}
