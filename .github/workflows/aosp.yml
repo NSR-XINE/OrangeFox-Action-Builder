@@ -17,40 +17,32 @@ on:
         options:
           - '14.1'
           - '12.1'
-          - '11.0'
           - '16.0'
       DEVICE_TREE:
-        description: 'OrangeFox Device Tree'
+        description: 'Device tree URL'
         required: true
-        default: 'https://github.com/NSR-Resources/android_device_xiaomi_lisa_aosp-ofox'
       KERNEL_TREE:
-        description: 'OrangeFox Kernel Tree'
+        description: 'Kernel tree URL'
         required: true
-        default: 'https://github.com/911-NSR/android_kernel_qcom_sm8350'
       DEVICE_TREE_BRANCH:
-        description: 'OrangeFox Device Tree Branch'
-        required: true
-        default: 'fox_12.1'
+        description: 'Device tree branch (empty = fox_<manifest branch>)'
+        required: false
       KERNEL_TREE_BRANCH:
-        description: 'OrangeFox Kernel Tree Branch'
+        description: 'Kernel tree branch'
         required: true
-        default: 'lineage-23.0'
       DEVICE_PATH:
-        description: 'Specify your Device Path'
+        description: 'Device path, e.g. device/<vendor>/<codename>'
         required: true
-        default: 'device/xiaomi/lisa'
       KERNEL_PATH:
-        description: 'Specify your Kernel Path'
+        description: 'Kernel path, e.g. kernel/<vendor>/<platform>'
         required: true
-        default: 'kernel/xiaomi/sm8350'
       DEVICE_NAME:
-        description: 'Specify your Device Codename'
+        description: 'Device codename'
         required: true
-        default: 'lisa'
       BUILD_TARGET:
         description: 'Specify your Build Target'
         required: true
-        default: 'vendorboot'
+        default: 'recovery'
         type: choice
         options:
           - boot
@@ -59,12 +51,13 @@ on:
 
 jobs:
   build:
-    name: Build OFR by ${{ github.actor }}
+    name: Build OFR for ${{ inputs.DEVICE_NAME }} by ${{ github.actor }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DEVICE_TREE_BRANCH: ${{ inputs.DEVICE_TREE_BRANCH || format('fox_{0}', inputs.MANIFEST_BRANCH) }}
 
     steps:
       - name: Checkout
@@ -105,7 +98,7 @@ jobs:
       - name: Clone Device Tree
         run: |
           cd "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ inputs.MANIFEST_BRANCH }}"
-          git clone "${{ inputs.DEVICE_TREE }}" -b "${{ inputs.DEVICE_TREE_BRANCH }}" "./${{ inputs.DEVICE_PATH }}"
+          git clone "${{ inputs.DEVICE_TREE }}" -b "$DEVICE_TREE_BRANCH" "./${{ inputs.DEVICE_PATH }}"
           cd "${{ inputs.DEVICE_PATH }}"
           echo "DEVICE_TREE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
@@ -122,11 +115,11 @@ jobs:
           set +e
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
-          if [ "${{ inputs.MANIFEST_BRANCH }}" = "14.1" ]; then
-            lunch "twrp_${{ inputs.DEVICE_NAME }}-ap2a-eng"
-          else
-            lunch "twrp_${{ inputs.DEVICE_NAME }}-eng" || lunch "twrp_${{ inputs.DEVICE_NAME }}-ap2a-eng"
-          fi
+          case "${{ inputs.MANIFEST_BRANCH }}" in
+            12.1) lunch "twrp_${{ inputs.DEVICE_NAME }}-eng" ;;
+            14.1) lunch "twrp_${{ inputs.DEVICE_NAME }}-ap2a-eng" ;;
+            *) lunch "twrp_${{ inputs.DEVICE_NAME }}-eng" || lunch "twrp_${{ inputs.DEVICE_NAME }}-ap2a-eng" ;;
+          esac
           mka adbd "${{ inputs.BUILD_TARGET }}image"
 
       - name: Set Release Properties
@@ -167,6 +160,6 @@ jobs:
           body: |
             ## OrangeFox Recovery Build - Unofficial
             Build: fox_${{ inputs.MANIFEST_BRANCH }}
-            Device: [Device Tree/Branch](${{ env.DEVICE_TREE_URL }}/tree/${{ inputs.DEVICE_TREE_BRANCH }})
+            Device: [Device Tree/Branch](${{ env.DEVICE_TREE_URL }}/tree/${{ env.DEVICE_TREE_BRANCH }})
             Device tree commit: [${{ env.DEVICE_TREE_COMMIT }}](${{ env.DEVICE_TREE_URL }}/commit/${{ env.DEVICE_TREE_COMMIT }})
             Kernel commit: ${{ env.KERNEL_TREE_COMMIT }}

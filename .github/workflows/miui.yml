@@ -17,24 +17,19 @@ on:
         options:
         - '14.1'
         - '12.1'
-        - '11.0'
         - '16.0'
       DEVICE_TREE:
-        description: 'OrangeFox Device Tree'
+        description: 'Device tree URL'
         required: true
-        default: 'https://github.com/NSR-XINE/device_xiaomi_uke-ofox'
       DEVICE_TREE_BRANCH:
-        description: 'OrangeFox Device Tree Branch'
-        required: true
-        default: 'fox_14.1'
+        description: 'Device tree branch (empty = fox_<manifest branch>)'
+        required: false
       DEVICE_PATH:
-        description: 'Specify your Device Path'
+        description: 'Device path, e.g. device/<vendor>/<codename>'
         required: true
-        default: 'device/xiaomi/uke'
       DEVICE_NAME:
-        description: 'Specify your Device Codename'
+        description: 'Device codename'
         required: true
-        default: 'uke'
       BUILD_TARGET:
         description: 'Specify your Build Target'
         required: true
@@ -51,6 +46,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DEVICE_TREE_BRANCH: ${{ inputs.DEVICE_TREE_BRANCH || format('fox_{0}', inputs.MANIFEST_BRANCH) }}
     permissions:
       contents: write
     steps:
@@ -101,7 +97,7 @@ jobs:
           export GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           DEVICE_TREE_URL="${DEVICE_TREE_URL/https:\/\/github.com\//git@github.com:}"
         fi
-        git clone "$DEVICE_TREE_URL" -b "${{ inputs.DEVICE_TREE_BRANCH }}" "./${{ inputs.DEVICE_PATH }}"
+        git clone "$DEVICE_TREE_URL" -b "$DEVICE_TREE_BRANCH" "./${{ inputs.DEVICE_PATH }}"
         cd "./${{ inputs.DEVICE_PATH }}"
         echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
@@ -111,11 +107,11 @@ jobs:
         set +e
         source build/envsetup.sh
         export ALLOW_MISSING_DEPENDENCIES=true
-        if [ "${{ inputs.MANIFEST_BRANCH }}" = "14.1" ]; then
-          lunch "twrp_${{ inputs.DEVICE_NAME }}-ap2a-eng"
-        else
-          lunch "twrp_${{ inputs.DEVICE_NAME }}-eng" || lunch "twrp_${{ inputs.DEVICE_NAME }}-ap2a-eng"
-        fi
+        case "${{ inputs.MANIFEST_BRANCH }}" in
+          12.1) lunch "twrp_${{ inputs.DEVICE_NAME }}-eng" ;;
+          14.1) lunch "twrp_${{ inputs.DEVICE_NAME }}-ap2a-eng" ;;
+          *) lunch "twrp_${{ inputs.DEVICE_NAME }}-eng" || lunch "twrp_${{ inputs.DEVICE_NAME }}-ap2a-eng" ;;
+        esac
         mka adbd "${{ inputs.BUILD_TARGET }}image"
 
     - name: Set Release Properties
@@ -156,7 +152,7 @@ jobs:
         prerelease: true
         body: |
           ## OrangeFox Recovery Build - Unofficial
-          - **Device:** [${{ inputs.DEVICE_NAME }}](${{ env.DEVICE_TREE_URL }}/tree/${{ inputs.DEVICE_TREE_BRANCH }})
+          - **Device:** [${{ inputs.DEVICE_NAME }}](${{ env.DEVICE_TREE_URL }}/tree/${{ env.DEVICE_TREE_BRANCH }})
           - **Branch:** `fox_${{ inputs.MANIFEST_BRANCH }}`
           - **Target:** `${{ inputs.BUILD_TARGET }}image`
           - **Commit:** [${{ env.COMMIT_ID }}](${{ env.DEVICE_TREE_URL }}/commit/${{ env.COMMIT_ID }})
