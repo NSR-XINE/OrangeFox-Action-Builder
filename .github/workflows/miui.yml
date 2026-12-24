@@ -87,10 +87,21 @@ jobs:
         ./orangefox_sync.sh --branch "${{ inputs.MANIFEST_BRANCH }}" --path "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ inputs.MANIFEST_BRANCH }}"
         rm -rf "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ inputs.MANIFEST_BRANCH }}/.repo"
 
+    # Set the DEVICE_TREE_KEY secret to a read-only deploy key to build from a private device tree
     - name: Clone Device Tree
+      env:
+        DEVICE_TREE_KEY: ${{ secrets.DEVICE_TREE_KEY }}
       run: |
         cd "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ inputs.MANIFEST_BRANCH }}"
-        git clone "${{ inputs.DEVICE_TREE }}" -b "${{ inputs.DEVICE_TREE_BRANCH }}" "./${{ inputs.DEVICE_PATH }}"
+        DEVICE_TREE_URL="${{ inputs.DEVICE_TREE }}"
+        if [ -n "$DEVICE_TREE_KEY" ] && ! GIT_TERMINAL_PROMPT=0 git ls-remote "$DEVICE_TREE_URL" > /dev/null 2>&1; then
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$DEVICE_TREE_KEY" > "$KEY_FILE"
+          export GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          DEVICE_TREE_URL="${DEVICE_TREE_URL/https:\/\/github.com\//git@github.com:}"
+        fi
+        git clone "$DEVICE_TREE_URL" -b "${{ inputs.DEVICE_TREE_BRANCH }}" "./${{ inputs.DEVICE_PATH }}"
         cd "./${{ inputs.DEVICE_PATH }}"
         echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
